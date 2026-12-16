@@ -3,63 +3,87 @@ pipeline {
 
     environment {
         DOCKERHUB_USER     = 'rajveerdivrala'
+        DB_IMAGE           = 'postgres:16-alpine'
         BACKEND_IMAGE      = "${DOCKERHUB_USER}/three-tier-backend:latest"
         FRONTEND_IMAGE     = "${DOCKERHUB_USER}/three-tier-frontend:latest"
         DOCKER_NETWORK     = 'three-tier-net'
+        DB_CONTAINER       = 'db'
         BACKEND_CONTAINER  = 'backend'
         FRONTEND_CONTAINER = 'frontend'
+        DB_VOLUME          = 'three-tier-pgdata'
+        DB_USER            = 'appuser'
+        DB_PASSWORD        = 'apppassword'
+        DB_NAME            = 'appdb'
     }
 
     stages {
         stage('Pull Latest Images') {
             steps {
-                sh '''
+                sh """
+                    docker pull ${DB_IMAGE}
                     docker pull ${BACKEND_IMAGE}
                     docker pull ${FRONTEND_IMAGE}
-                '''
+                """
             }
         }
 
         stage('Deploy Containers to VM') {
             steps {
-                sh '''
-                    # Ensure the Docker network exists
+                sh """
+                    # Ensure the Docker network and persistent volume exist
                     docker network create ${DOCKER_NETWORK} 2>/dev/null || true
+                    docker volume create ${DB_VOLUME} 2>/dev/null || true
 
                     # Stop and remove existing containers if they exist
-                    docker stop ${BACKEND_CONTAINER} ${FRONTEND_CONTAINER} 2>/dev/null || true
-                    docker rm ${BACKEND_CONTAINER} ${FRONTEND_CONTAINER} 2>/dev/null || true
+                    docker stop ${FRONTEND_CONTAINER} ${BACKEND_CONTAINER} ${DB_CONTAINER} 2>/dev/null || true
+                    docker rm ${FRONTEND_CONTAINER} ${BACKEND_CONTAINER} ${DB_CONTAINER} 2>/dev/null || true
 
-                    # Run updated containers (adjust -p and -e flags as needed)
-                    docker run -d \
-                      --name ${BACKEND_CONTAINER} \
-                      --network ${DOCKER_NETWORK} \
-                      --restart unless-stopped \
-                      -p 5000:5000 \
+                    # Start PostgreSQL database container
+                    docker run -d \\
+                      --name ${DB_CONTAINER} \\
+                      --network ${DOCKER_NETWORK} \\
+                      --restart unless-stopped \\
+                      -v ${DB_VOLUME}:/var/lib/postgresql/data \\
+                      -e POSTGRES_USER=${DB_USER} \\
+                      -e POSTGRES_PASSWORD=${DB_PASSWORD} \\
+                      -e POSTGRES_DB=${DB_NAME} \\
+                      ${DB_IMAGE}
+
+                    # Brief wait for Postgres to initialize
+                    sleep 5
+
+                    # Start backend container with DATABASE_URL pointing to the db container
+                    docker run -d \\
+                      --name ${BACKEND_CONTAINER} \\
+                      --network ${DOCKER_NETWORK} \\
+                      --restart unless-stopped \\
+                      -e DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_CONTAINER}:5432/${DB_NAME}" \\
+                      -p 8000:8000 \\
                       ${BACKEND_IMAGE}
 
-                    docker run -d \
-                      --name ${FRONTEND_CONTAINER} \
-                      --network ${DOCKER_NETWORK} \
-                      --restart unless-stopped \
-                      -p 80:80 \
+                    # Start frontend container
+                    docker run -d \\
+                      --name ${FRONTEND_CONTAINER} \\
+                      --network ${DOCKER_NETWORK} \\
+                      --restart unless-stopped \\
+                      -p 80:80 \\
                       ${FRONTEND_IMAGE}
-                '''
+                """
             }
         }
 
         stage('Verify Deployment') {
             steps {
-                sh '''
-                    docker ps --filter "name=${BACKEND_CONTAINER}" --filter "name=${FRONTEND_CONTAINER}"
-                '''
+                sh """
+                    docker ps --filter "name=${DB_CONTAINER}" --filter "name=${BACKEND_CONTAINER}" --filter "name=${FRONTEND_CONTAINER}"
+                """
             }
         }
     }
 
     post {
         success {
-            echo "CD deployment succeeded! Backend and frontend containers are updated and running."
+            echo "CD deployment succeeded! Database, backend, and frontend containers are updated and running."
         }
         failure {
             echo "CD deployment failed! Check container logs, ports, and network settings."
