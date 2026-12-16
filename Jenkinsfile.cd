@@ -1,0 +1,68 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB_USER     = 'rajveerdivrala'
+        BACKEND_IMAGE      = "${DOCKERHUB_USER}/three-tier-backend:latest"
+        FRONTEND_IMAGE     = "${DOCKERHUB_USER}/three-tier-frontend:latest"
+        DOCKER_NETWORK     = 'three-tier-net'
+        BACKEND_CONTAINER  = 'backend'
+        FRONTEND_CONTAINER = 'frontend'
+    }
+
+    stages {
+        stage('Pull Latest Images') {
+            steps {
+                sh '''
+                    docker pull ${BACKEND_IMAGE}
+                    docker pull ${FRONTEND_IMAGE}
+                '''
+            }
+        }
+
+        stage('Deploy Containers to VM') {
+            steps {
+                sh '''
+                    # Ensure the Docker network exists
+                    docker network create ${DOCKER_NETWORK} 2>/dev/null || true
+
+                    # Stop and remove existing containers if they exist
+                    docker stop ${BACKEND_CONTAINER} ${FRONTEND_CONTAINER} 2>/dev/null || true
+                    docker rm ${BACKEND_CONTAINER} ${FRONTEND_CONTAINER} 2>/dev/null || true
+
+                    # Run updated containers (adjust -p and -e flags as needed)
+                    docker run -d \
+                      --name ${BACKEND_CONTAINER} \
+                      --network ${DOCKER_NETWORK} \
+                      --restart unless-stopped \
+                      -p 5000:5000 \
+                      ${BACKEND_IMAGE}
+
+                    docker run -d \
+                      --name ${FRONTEND_CONTAINER} \
+                      --network ${DOCKER_NETWORK} \
+                      --restart unless-stopped \
+                      -p 80:80 \
+                      ${FRONTEND_IMAGE}
+                '''
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                    docker ps --filter "name=${BACKEND_CONTAINER}" --filter "name=${FRONTEND_CONTAINER}"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "CD deployment succeeded! Backend and frontend containers are updated and running."
+        }
+        failure {
+            echo "CD deployment failed! Check container logs, ports, and network settings."
+        }
+    }
+}
