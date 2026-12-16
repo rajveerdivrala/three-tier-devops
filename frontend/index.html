@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3-Tier DevOps Lab</title>
+</head>
+<body>
+  <h1>3-Tier DevOps Hands-On Application</h1>
+  <p id="status">Checking backend...</p>
+  <ul id="items"></ul>
+
+  <script>
+    const API_BASE = window.location.origin + "/api";
+    async function loadData() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const data = await res.json();
+        document.getElementById("status").textContent =
+          `Backend status: ${data.status} (${data.tier})`;
+
+        const itemsRes = await fetch(`${API_BASE}/items`);
+        const itemsData = await itemsRes.json();
+        const listEl = document.getElementById("items");
+        listEl.innerHTML = "";
+        (itemsData.items || []).forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = `${item.id}: ${item.name}`;
+          listEl.appendChild(li);
+        });
+      } catch (e) {
+        document.getElementById("status").textContent = "Backend unreachable";
+      }
+    }
+    loadData();
+  </script>
+</body>
+</html>
