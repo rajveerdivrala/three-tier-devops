@@ -12,7 +12,7 @@ pipeline {
         FRONTEND_CONTAINER = 'frontend'
         DB_VOLUME          = 'three-tier-pgdata'
         DB_USER            = 'appuser'
-        DB_PASSWORD        = 'apppassword'
+        DB_PASSWORD        = 'apppassword' // Demo/learning convenience: hardcoded here so others can run it without Jenkins Secret Text setup; use Secret Text in production.
         DB_NAME            = 'appdb'
     }
 
