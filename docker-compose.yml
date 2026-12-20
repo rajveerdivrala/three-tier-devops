@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: appuser
-      POSTGRES_PASSWORD: apppassword
+      POSTGRES_PASSWORD: apppassword # Learning only; in prod use a Docker secret file (secrets: db_password -> file: ./secrets/db_password.txt)
       POSTGRES_DB: appdb
     volumes:
       - pgdata:/var/lib/postgresql/data
